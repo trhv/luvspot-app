@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /couples/{coupleId} {
+      allow create: if request.auth != null;
+      allow read, update: if request.auth != null && (
+        resource.data.partner1Uid == request.auth.uid ||
+        resource.data.partner2Uid == request.auth.uid ||
+        resource.data.status == 'pending'
+      );
+      allow delete: if request.auth != null &&
+        resource.data.partner1Uid == request.auth.uid &&
+        resource.data.partner2Uid == null;
+
+      match /appointments/{appointmentId} {
+        allow read, write: if request.auth != null && (
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.partner1Uid == request.auth.uid ||
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.partner2Uid == request.auth.uid
+        );
+      }
+    }
+
+    match /catalog_items/{itemId} {
+      allow read: if request.auth != null;
+    }
+  }
+}

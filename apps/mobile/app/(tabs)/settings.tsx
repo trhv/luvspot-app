@@ -1,15 +1,26 @@
 import { useState } from 'react';
-import { Alert, Platform, Switch, Text, View } from 'react-native';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
+  AlertTriangle,
   BellOff,
+  CheckCircle2,
   Fingerprint,
   LogOut,
   Trash2,
   Unlink,
 } from 'lucide-react-native';
 import { COLORS, STRINGS, useAuth } from '@luvspot/shared';
-import { Button, Card, ScreenContainer } from '@/components/ui';
+import { Button, Card, Input, ScreenContainer } from '@/components/ui';
 
 function confirmAction(
   title: string,
@@ -34,13 +45,31 @@ function confirmAction(
 }
 
 export default function SettingsScreen() {
-  const { userProfile, updatePreferences, unpair, signOut } = useAuth();
+  const {
+    firebaseUser,
+    userProfile,
+    updatePreferences,
+    unpair,
+    signOut,
+    deleteAccount,
+  } = useAuth();
+
   const [updatingPref, setUpdatingPref] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const discreetNotifications =
     userProfile?.preferences.discreetNotifications ?? true;
   const biometricLockEnabled =
     userProfile?.preferences.biometricLockEnabled ?? false;
+  const hasPushToken = Boolean(userProfile?.pushToken);
+  const usesPasswordProvider = Boolean(
+    firebaseUser?.providerData.some(
+      (provider) => provider.providerId === 'password'
+    )
+  );
 
   const handleToggleDiscreet = async (nextValue: boolean) => {
     setUpdatingPref(true);
@@ -106,11 +135,42 @@ export default function SettingsScreen() {
     );
   };
 
-  const handleDeleteAccountInfo = () => {
-    Alert.alert(
-      STRINGS.settings.deleteAccountButton,
-      STRINGS.settings.deleteAccountComingSoon
-    );
+  const openDeleteModal = () => {
+    setDeletePassword('');
+    setDeleteError(null);
+    setDeleteModalVisible(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (isDeleting) return;
+    setDeleteModalVisible(false);
+    setDeletePassword('');
+    setDeleteError(null);
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    setDeleteError(null);
+
+    if (usesPasswordProvider && !deletePassword.trim()) {
+      setDeleteError(STRINGS.settings.deleteAccountPasswordRequired);
+      return;
+    }
+
+    setIsDeleting(true);
+    try {
+      await deleteAccount(
+        usesPasswordProvider ? deletePassword : undefined
+      );
+      setDeleteModalVisible(false);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'לא הצלחנו למחוק את החשבון כרגע. נסו שוב.';
+      setDeleteError(message);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -129,25 +189,39 @@ export default function SettingsScreen() {
         {STRINGS.settings.privacySection}
       </Text>
       <Card className="mb-6 gap-5">
-        <View className="flex-row items-center justify-between gap-3">
-          <View className="h-10 w-10 items-center justify-center rounded-2xl bg-terracotta-soft">
-            <BellOff size={18} color={COLORS.terracotta} />
+        <View className="gap-3">
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="h-10 w-10 items-center justify-center rounded-2xl bg-terracotta-soft">
+              <BellOff size={18} color={COLORS.terracotta} />
+            </View>
+            <View className="flex-1">
+              <Text className="text-base font-semibold text-charcoal">
+                {STRINGS.settings.discreetTitle}
+              </Text>
+              <Text className="mt-0.5 text-xs leading-4 text-charcoal-muted">
+                {STRINGS.settings.discreetSubtitle}
+              </Text>
+            </View>
+            <Switch
+              value={discreetNotifications}
+              disabled={updatingPref}
+              onValueChange={(value) => void handleToggleDiscreet(value)}
+              trackColor={{ false: COLORS.sand, true: COLORS.sage }}
+              thumbColor={COLORS.white}
+            />
           </View>
-          <View className="flex-1">
-            <Text className="text-base font-semibold text-charcoal">
-              {STRINGS.settings.discreetTitle}
-            </Text>
-            <Text className="mt-0.5 text-xs leading-4 text-charcoal-muted">
-              {STRINGS.settings.discreetSubtitle}
+
+          <View className="flex-row items-center gap-2 rounded-xl bg-surface-soft px-3 py-2">
+            <CheckCircle2
+              size={14}
+              color={hasPushToken ? COLORS.sageDark : COLORS.charcoalSubtle}
+            />
+            <Text className="flex-1 text-xs text-charcoal-muted">
+              {hasPushToken
+                ? STRINGS.settings.pushNotificationsActive
+                : STRINGS.settings.pushNotificationsInactive}
             </Text>
           </View>
-          <Switch
-            value={discreetNotifications}
-            disabled={updatingPref}
-            onValueChange={(value) => void handleToggleDiscreet(value)}
-            trackColor={{ false: COLORS.sand, true: COLORS.sage }}
-            thumbColor={COLORS.white}
-          />
         </View>
 
         <View className="h-[1px] bg-sand" />
@@ -195,9 +269,86 @@ export default function SettingsScreen() {
           label={STRINGS.settings.deleteAccountButton}
           variant="danger"
           icon={<Trash2 size={16} color={COLORS.danger} />}
-          onPress={handleDeleteAccountInfo}
+          onPress={openDeleteModal}
         />
       </Card>
+
+      {/* Permanent Account Deletion Modal */}
+      <Modal
+        visible={deleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeDeleteModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          className="flex-1 items-center justify-center bg-charcoal/50 px-5"
+        >
+          <Pressable
+            className="absolute inset-0"
+            onPress={closeDeleteModal}
+            disabled={isDeleting}
+          />
+          <Card className="w-full max-w-md gap-4">
+            <View className="flex-row items-center gap-3">
+              <View className="h-11 w-11 items-center justify-center rounded-2xl bg-danger-soft">
+                <AlertTriangle size={22} color={COLORS.danger} />
+              </View>
+              <Text className="flex-1 text-lg font-bold text-charcoal">
+                {STRINGS.settings.deleteAccountModalTitle}
+              </Text>
+            </View>
+
+            <Text className="text-sm leading-5 text-charcoal-muted">
+              {STRINGS.settings.deleteAccountModalBody}
+            </Text>
+
+            {usesPasswordProvider ? (
+              <Input
+                label={STRINGS.settings.deleteAccountPasswordLabel}
+                placeholder={STRINGS.settings.deleteAccountPasswordPlaceholder}
+                value={deletePassword}
+                onChangeText={(value) => {
+                  setDeletePassword(value);
+                  if (deleteError) setDeleteError(null);
+                }}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isDeleting}
+              />
+            ) : null}
+
+            {deleteError ? (
+              <View className="rounded-xl border border-danger/25 bg-danger-soft px-3.5 py-2.5">
+                <Text className="text-xs font-medium leading-4 text-danger">
+                  {deleteError}
+                </Text>
+              </View>
+            ) : null}
+
+            <View className="mt-1 gap-2.5">
+              <Button
+                label={
+                  isDeleting
+                    ? STRINGS.settings.deleteAccountDeletingButton
+                    : STRINGS.settings.deleteAccountConfirmButton
+                }
+                variant="danger"
+                disabled={isDeleting}
+                icon={<Trash2 size={16} color={COLORS.danger} />}
+                onPress={() => void handleConfirmDeleteAccount()}
+              />
+              <Button
+                label={STRINGS.settings.cancelAction}
+                variant="outline"
+                disabled={isDeleting}
+                onPress={closeDeleteModal}
+              />
+            </View>
+          </Card>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScreenContainer>
   );
 }

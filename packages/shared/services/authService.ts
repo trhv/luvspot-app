@@ -1,7 +1,9 @@
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
   deleteUser,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -9,17 +11,22 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
+  query,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
-import type { UserPreferences, UserProfile } from '../types/models';
+import type { CoupleRoom, UserPreferences, UserProfile } from '../types/models';
 import { getFirebaseAuth, getFirebaseDb } from './firebase';
 
 const USERS_COLLECTION = 'users';
+const COUPLES_COLLECTION = 'couples';
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   discreetNotifications: true,
@@ -222,16 +229,86 @@ export async function updateUserCoupleId(
   await updateDoc(doc(db, USERS_COLLECTION, uid), { coupleId });
 }
 
-export async function deleteCurrentUserAccount(): Promise<void> {
+export async function updateUserPushToken(
+  uid: string,
+  pushToken: string | null
+): Promise<void> {
+  const db = getFirebaseDb();
+  await updateDoc(doc(db, USERS_COLLECTION, uid), { pushToken });
+}
+
+export async function deleteCurrentUserAccount(
+  password?: string
+): Promise<void> {
   const auth = getFirebaseAuth();
   const currentUser = auth.currentUser;
 
   if (!currentUser) {
-    throw new Error('No authenticated user found.');
+    throw new Error('לא נמצא משתמש מחובר למחיקה.');
+  }
+
+  const usesPasswordProvider = currentUser.providerData.some(
+    (provider) => provider.providerId === 'password'
+  );
+
+  if (usesPasswordProvider && currentUser.email) {
+    if (!password || !password.trim()) {
+      throw new Error('יש להזין את הסיסמה הנוכחית כדי לאשר מחיקת חשבון.');
+    }
+    const credential = EmailAuthProvider.credential(
+      currentUser.email,
+      password
+    );
+    await reauthenticateWithCredential(currentUser, credential);
   }
 
   const db = getFirebaseDb();
-  await deleteDoc(doc(db, USERS_COLLECTION, currentUser.uid));
+  const userRef = doc(db, USERS_COLLECTION, currentUser.uid);
+
+  // Best-effort cleanup of couple room reference and unjoined pending invites
+  try {
+    const userSnap = await getDoc(userRef);
+    const coupleId = userSnap.exists()
+      ? ((userSnap.data() as Partial<UserProfile>).coupleId ?? null)
+      : null;
+
+    if (coupleId) {
+      const coupleRef = doc(db, COUPLES_COLLECTION, coupleId);
+      const coupleSnap = await getDoc(coupleRef);
+      if (coupleSnap.exists()) {
+        const room = coupleSnap.data() as CoupleRoom;
+        if (room.partner1Uid === currentUser.uid && !room.partner2Uid) {
+          await deleteDoc(coupleRef);
+        } else if (room.partner2Uid === currentUser.uid) {
+          await updateDoc(coupleRef, {
+            partner2Uid: null,
+            partner2Name: null,
+            status: 'pending',
+          });
+        }
+      }
+    }
+
+    const pendingInvitesSnap = await getDocs(
+      query(
+        collection(db, COUPLES_COLLECTION),
+        where('partner1Uid', '==', currentUser.uid),
+        where('status', '==', 'pending')
+      )
+    );
+    await Promise.all(
+      pendingInvitesSnap.docs.map(async (inviteDoc) => {
+        const data = inviteDoc.data() as CoupleRoom;
+        if (!data.partner2Uid) {
+          await deleteDoc(inviteDoc.ref);
+        }
+      })
+    );
+  } catch {
+    // Do not block mandatory account deletion if secondary couple cleanup fails
+  }
+
+  await deleteDoc(userRef);
   await deleteUser(currentUser);
 }
 

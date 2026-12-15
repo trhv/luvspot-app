@@ -1,6 +1,7 @@
 import '../global.css';
 import { useEffect } from 'react';
 import { ActivityIndicator, I18nManager, Platform, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -8,6 +9,11 @@ import { AuthProvider, COLORS, STRINGS, useAuth } from '@luvspot/shared';
 import { BiometricGate } from '@/components/dashboard/BiometricGate';
 import { BrandHeader } from '@/components/ui';
 import { ensureMobileFirebaseInitialized } from '@/lib/firebaseInit';
+import {
+  configureForegroundNotifications,
+  extractAppointmentIdFromResponse,
+  registerForPushNotificationsAsync,
+} from '@/lib/notifications';
 
 // Enforce Hebrew RTL layout globally at root entry point
 I18nManager.allowRTL(true);
@@ -23,10 +29,63 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 // Configure Firebase Auth persistence (AsyncStorage on native, browser on web)
 ensureMobileFirebaseInitialized();
 
+// Configure foreground push notification presentation on native platforms
+configureForegroundNotifications();
+
 function RootNavigator() {
-  const { firebaseUser, userProfile, isLoading } = useAuth();
+  const {
+    firebaseUser,
+    userProfile,
+    isLoading,
+    isConfigured,
+    setPushToken,
+  } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+
+  // Register Expo Push Token for Android & iOS once authenticated
+  useEffect(() => {
+    if (!isConfigured || !firebaseUser?.uid || !userProfile) {
+      return;
+    }
+
+    let cancelled = false;
+
+    void registerForPushNotificationsAsync().then((token) => {
+      if (cancelled || !token || token === userProfile.pushToken) {
+        return;
+      }
+      void setPushToken(token).catch((err) => {
+        console.warn('[LuvSpot] Failed to save push token:', err);
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isConfigured, firebaseUser?.uid, userProfile?.pushToken, userProfile, setPushToken]);
+
+  // Navigate to appointment details when the user taps a push notification
+  useEffect(() => {
+    if (Platform.OS === 'web' || !firebaseUser || !userProfile?.coupleId) {
+      return;
+    }
+
+    const subscription =
+      Notifications.addNotificationResponseReceivedListener((response) => {
+        const appointmentId = extractAppointmentIdFromResponse(response);
+        if (appointmentId) {
+          router.push({
+            pathname: '/booking/[id]',
+            params: { id: appointmentId },
+          });
+        }
+      });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [firebaseUser, userProfile?.coupleId, router]);
 
   useEffect(() => {
     if (isLoading) return;

@@ -11,6 +11,7 @@ import {
 import type { User } from 'firebase/auth';
 import type { UserPreferences, UserProfile } from '../types/models';
 import {
+  deleteCurrentUserAccount,
   ensureUserProfile,
   getUserProfile,
   mapFirebaseAuthError,
@@ -21,6 +22,7 @@ import {
   subscribeToUserProfile,
   updateUserCoupleId,
   updateUserPreferences,
+  updateUserPushToken,
 } from '../services/authService';
 import { unpairFromCouple } from '../services/coupleService';
 import { isFirebaseConfigured } from '../services/firebase';
@@ -39,8 +41,10 @@ export interface AuthContextValue {
     password: string
   ) => Promise<UserProfile>;
   signOut: () => Promise<void>;
+  deleteAccount: (password?: string) => Promise<void>;
   updatePreferences: (partial: Partial<UserPreferences>) => Promise<void>;
   setCoupleId: (coupleId: string | null) => Promise<void>;
+  setPushToken: (pushToken: string | null) => Promise<void>;
   unpair: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -153,9 +157,29 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const signOut = useCallback(async () => {
     setError(null);
+    if (firebaseUser) {
+      try {
+        await updateUserPushToken(firebaseUser.uid, null);
+      } catch {
+        // Best-effort token cleanup before sign-out
+      }
+    }
     await signOutUser();
     setUserProfile(null);
     setFirebaseUser(null);
+  }, [firebaseUser]);
+
+  const deleteAccount = useCallback(async (password?: string) => {
+    setError(null);
+    try {
+      await deleteCurrentUserAccount(password);
+      setUserProfile(null);
+      setFirebaseUser(null);
+    } catch (err) {
+      const message = mapFirebaseAuthError(err);
+      setError(message);
+      throw new Error(message);
+    }
   }, []);
 
   const updatePreferences = useCallback(
@@ -170,6 +194,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
     async (coupleId: string | null) => {
       if (!firebaseUser) return;
       await updateUserCoupleId(firebaseUser.uid, coupleId);
+    },
+    [firebaseUser]
+  );
+
+  const setPushToken = useCallback(
+    async (pushToken: string | null) => {
+      if (!firebaseUser) return;
+      await updateUserPushToken(firebaseUser.uid, pushToken);
     },
     [firebaseUser]
   );
@@ -196,8 +228,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       signIn,
       register,
       signOut,
+      deleteAccount,
       updatePreferences,
       setCoupleId,
+      setPushToken,
       unpair,
       refreshProfile,
     }),
@@ -211,8 +245,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       signIn,
       register,
       signOut,
+      deleteAccount,
       updatePreferences,
       setCoupleId,
+      setPushToken,
       unpair,
       refreshProfile,
     ]

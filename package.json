@@ -12,7 +12,8 @@
     "android": "npm run android --workspace=@luvspot/mobile",
     "ios": "npm run ios --workspace=@luvspot/mobile",
     "web": "npm run web --workspace=@luvspot/mobile",
-    "typecheck": "npm run typecheck --workspace=@luvspot/shared && npm run typecheck --workspace=@luvspot/mobile",
+    "typecheck": "npm run typecheck --workspace=@luvspot/shared && npm run typecheck --workspace=@luvspot/mobile && npm run typecheck --workspace=@luvspot/functions",
+    "build:functions": "npm run build --workspace=@luvspot/functions",
     "doctor": "npm run doctor --workspace=@luvspot/mobile"
   },
   "overrides": {
