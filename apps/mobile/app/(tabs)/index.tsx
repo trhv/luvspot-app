@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Calendar, Clock, Heart, Plus, Sparkles } from 'lucide-react-native';
-import { COLORS, STRINGS } from '@luvspot/shared';
+import { COLORS, STRINGS, useAuth } from '@luvspot/shared';
 import {
   BrandHeader,
   Button,
@@ -12,18 +12,20 @@ import {
 
 export default function HomeDashboardScreen() {
   const router = useRouter();
+  const { userProfile } = useAuth();
+  const displayName = userProfile?.displayName || 'אורח/ת';
 
   return (
     <ScreenContainer>
       {/* Top Bar */}
       <View className="mb-6 flex-row items-center justify-between">
         <BrandHeader compact />
-        <Chip label={`${STRINGS.dashboard.connectedBadgePrefix}דנה`} tone="sage" />
+        <Chip label={`${STRINGS.dashboard.connectedBadgePrefix}בן/בת הזוג`} tone="sage" />
       </View>
 
       <View className="mb-5">
         <Text className="text-2xl font-bold text-charcoal">
-          {STRINGS.dashboard.greetingPrefix} אריה
+          {STRINGS.dashboard.greetingPrefix} {displayName}
         </Text>
         <Text className="mt-1 text-sm text-charcoal-muted">
           {STRINGS.brand.tagline}
@@ -130,35 +132,6 @@ export default function HomeDashboardScreen() {
         icon={<Plus size={20} color={COLORS.white} />}
         onPress={() => router.push('/booking/new')}
       />
-
-      {/* Milestone 1 Screen Preview Navigation */}
-      <Card variant="soft" className="mt-6 gap-3">
-        <Text className="text-xs font-semibold text-charcoal-subtle">
-          {STRINGS.dashboard.previewNavTitle}
-        </Text>
-        <View className="flex-row flex-wrap gap-2">
-          <Chip
-            label="מסך התחברות"
-            tone="neutral"
-            onPress={() => router.push('/(auth)/login')}
-          />
-          <Chip
-            label="מסך חיבור זוגי"
-            tone="neutral"
-            onPress={() => router.push('/(auth)/pairing')}
-          />
-          <Chip
-            label="פרטי תור לדוגמה"
-            tone="neutral"
-            onPress={() =>
-              router.push({
-                pathname: '/booking/[id]',
-                params: { id: 'demo-spot-1' },
-              })
-            }
-          />
-        </View>
-      </Card>
     </ScreenContainer>
   );
 }

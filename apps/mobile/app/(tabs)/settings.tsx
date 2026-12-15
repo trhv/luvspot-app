@@ -1,14 +1,117 @@
 import { useState } from 'react';
-import { Switch, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { BellOff, Fingerprint, Trash2, Unlink } from 'lucide-react-native';
-import { COLORS, STRINGS } from '@luvspot/shared';
+import { Alert, Platform, Switch, Text, View } from 'react-native';
+import * as LocalAuthentication from 'expo-local-authentication';
+import {
+  BellOff,
+  Fingerprint,
+  LogOut,
+  Trash2,
+  Unlink,
+} from 'lucide-react-native';
+import { COLORS, STRINGS, useAuth } from '@luvspot/shared';
 import { Button, Card, ScreenContainer } from '@/components/ui';
 
+function confirmAction(
+  title: string,
+  message: string,
+  onConfirm: () => void
+): void {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    if (window.confirm(`${title}\n\n${message}`)) {
+      onConfirm();
+    }
+    return;
+  }
+
+  Alert.alert(title, message, [
+    { text: STRINGS.settings.cancelAction, style: 'cancel' },
+    {
+      text: STRINGS.settings.confirmAction,
+      style: 'destructive',
+      onPress: onConfirm,
+    },
+  ]);
+}
+
 export default function SettingsScreen() {
-  const router = useRouter();
-  const [discreetNotifications, setDiscreetNotifications] = useState(true);
-  const [biometricLockEnabled, setBiometricLockEnabled] = useState(false);
+  const { userProfile, updatePreferences, unpair, signOut } = useAuth();
+  const [updatingPref, setUpdatingPref] = useState(false);
+
+  const discreetNotifications =
+    userProfile?.preferences.discreetNotifications ?? true;
+  const biometricLockEnabled =
+    userProfile?.preferences.biometricLockEnabled ?? false;
+
+  const handleToggleDiscreet = async (nextValue: boolean) => {
+    setUpdatingPref(true);
+    try {
+      await updatePreferences({ discreetNotifications: nextValue });
+    } catch {
+      Alert.alert('שגיאה', 'לא הצלחנו לשמור את ההגדרה. נסו שוב.');
+    } finally {
+      setUpdatingPref(false);
+    }
+  };
+
+  const handleToggleBiometric = async (nextValue: boolean) => {
+    if (nextValue) {
+      if (Platform.OS === 'web') {
+        Alert.alert(
+          STRINGS.biometric.unsupportedTitle,
+          STRINGS.biometric.unsupportedBody
+        );
+        return;
+      }
+
+      const hasHardware = await LocalAuthentication.hasHardwareAsync();
+      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+
+      if (!hasHardware || !isEnrolled) {
+        Alert.alert(
+          STRINGS.biometric.unsupportedTitle,
+          STRINGS.biometric.unsupportedBody
+        );
+        return;
+      }
+
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: STRINGS.biometric.promptMessage,
+        cancelLabel: STRINGS.biometric.cancelLabel,
+        fallbackLabel: STRINGS.biometric.fallbackLabel,
+        disableDeviceFallback: false,
+      });
+
+      if (!result.success) {
+        return;
+      }
+    }
+
+    setUpdatingPref(true);
+    try {
+      await updatePreferences({ biometricLockEnabled: nextValue });
+    } catch {
+      Alert.alert('שגיאה', 'לא הצלחנו לעדכן את הגדרת הנעילה הביומטרית.');
+    } finally {
+      setUpdatingPref(false);
+    }
+  };
+
+  const handleUnpair = () => {
+    confirmAction(
+      STRINGS.settings.unpairConfirmTitle,
+      STRINGS.settings.unpairConfirmBody,
+      () => {
+        void unpair();
+      }
+    );
+  };
+
+  const handleDeleteAccountInfo = () => {
+    Alert.alert(
+      STRINGS.settings.deleteAccountButton,
+      STRINGS.settings.deleteAccountComingSoon
+    );
+  };
 
   return (
     <ScreenContainer>
@@ -40,7 +143,8 @@ export default function SettingsScreen() {
           </View>
           <Switch
             value={discreetNotifications}
-            onValueChange={setDiscreetNotifications}
+            disabled={updatingPref}
+            onValueChange={(value) => void handleToggleDiscreet(value)}
             trackColor={{ false: COLORS.sand, true: COLORS.sage }}
             thumbColor={COLORS.white}
           />
@@ -62,7 +166,8 @@ export default function SettingsScreen() {
           </View>
           <Switch
             value={biometricLockEnabled}
-            onValueChange={setBiometricLockEnabled}
+            disabled={updatingPref}
+            onValueChange={(value) => void handleToggleBiometric(value)}
             trackColor={{ false: COLORS.sand, true: COLORS.sage }}
             thumbColor={COLORS.white}
           />
@@ -78,13 +183,19 @@ export default function SettingsScreen() {
           label={STRINGS.settings.unpairButton}
           variant="outline"
           icon={<Unlink size={16} color={COLORS.charcoal} />}
-          onPress={() => router.push('/(auth)/pairing')}
+          onPress={handleUnpair}
+        />
+        <Button
+          label={STRINGS.settings.signOutButton}
+          variant="outline"
+          icon={<LogOut size={16} color={COLORS.charcoal} />}
+          onPress={() => void signOut()}
         />
         <Button
           label={STRINGS.settings.deleteAccountButton}
           variant="danger"
           icon={<Trash2 size={16} color={COLORS.danger} />}
-          onPress={() => router.push('/(auth)/login')}
+          onPress={handleDeleteAccountInfo}
         />
       </Card>
     </ScreenContainer>
