@@ -8,4 +8,5 @@ export * from './constants/strings';
 export * from './services/firebase';
 export * from './services/authService';
 export * from './services/coupleService';
+export * from './services/appointmentService';
 export * from './hooks/useAuth';

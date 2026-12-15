@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -183,6 +184,39 @@ export async function joinCoupleByCode(
     partner2Name,
     status: 'active',
   };
+}
+
+export async function getCoupleRoom(
+  coupleId: string
+): Promise<CoupleRoom | null> {
+  const db = getFirebaseDb();
+  const snapshot = await getDoc(doc(db, COUPLES_COLLECTION, coupleId));
+  if (!snapshot.exists()) {
+    return null;
+  }
+  return {
+    ...(snapshot.data() as CoupleRoom),
+    coupleId: snapshot.id,
+  };
+}
+
+export function getPartnerInfo(
+  room: CoupleRoom,
+  currentUid: string
+): { partnerUid: string | null; partnerName: string | null } {
+  if (room.partner1Uid === currentUid) {
+    return {
+      partnerUid: room.partner2Uid,
+      partnerName: room.partner2Name,
+    };
+  }
+  if (room.partner2Uid === currentUid) {
+    return {
+      partnerUid: room.partner1Uid,
+      partnerName: room.partner1Name,
+    };
+  }
+  return { partnerUid: null, partnerName: null };
 }
 
 export function subscribeToCoupleRoom(
