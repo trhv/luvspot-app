@@ -1,0 +1,22 @@
+{
+  "name": "luvspot",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "backend/functions"
+  ],
+  "scripts": {
+    "mobile": "npm run start --workspace=@luvspot/mobile",
+    "android": "npm run android --workspace=@luvspot/mobile",
+    "ios": "npm run ios --workspace=@luvspot/mobile",
+    "web": "npm run web --workspace=@luvspot/mobile",
+    "typecheck": "npm run typecheck --workspace=@luvspot/shared && npm run typecheck --workspace=@luvspot/mobile",
+    "doctor": "npm run doctor --workspace=@luvspot/mobile"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}
