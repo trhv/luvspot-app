@@ -3,48 +3,12 @@ import { Calendar, Clock, Heart, Sparkles, Ticket } from 'lucide-react-native';
 import { COLORS, STRINGS, type Appointment } from '@luvspot/shared';
 import { formatScheduledDateHe } from '@/components/booking';
 import { Card, Chip } from '@/components/ui';
+import {
+  formatCountdownHe,
+  formatTimeFromTimestamp,
+} from '@/lib/dateUtils';
 
-export function formatTimeFromTimestamp(timestamp: number): string {
-  const date = new Date(timestamp);
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
-}
-
-export function formatCountdownHe(
-  scheduledAt: number,
-  now = Date.now()
-): string {
-  const diffMs = scheduledAt - now;
-  if (diffMs <= 0) {
-    return STRINGS.dashboard.countdownNow;
-  }
-
-  const diffMinutes = Math.round(diffMs / 60_000);
-  if (diffMinutes < 1) {
-    return STRINGS.dashboard.countdownSoon;
-  }
-  if (diffMinutes < 60) {
-    return `בעוד ${diffMinutes} דק׳`;
-  }
-
-  const diffHours = Math.round(diffMinutes / 60);
-  if (diffHours === 1) {
-    return STRINGS.dashboard.countdownOneHour;
-  }
-  if (diffHours < 24) {
-    return `בעוד ${diffHours} שעות`;
-  }
-
-  const diffDays = Math.round(diffHours / 24);
-  if (diffDays === 1) {
-    return STRINGS.dashboard.countdownTomorrow;
-  }
-  if (diffDays === 2) {
-    return 'בעוד יומיים';
-  }
-  return `בעוד ${diffDays} ימים`;
-}
+export { formatCountdownHe, formatTimeFromTimestamp };
 
 interface NextAppointmentCardProps {
   appointment: Appointment;

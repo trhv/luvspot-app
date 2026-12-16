@@ -35,6 +35,7 @@ export interface CreateAppointmentInput {
 export interface RescheduleAppointmentInput {
   newScheduledAt: number;
   nextAssignedToUid: string;
+  updatedByUid?: string;
 }
 
 function getAppointmentsCollectionRef(coupleId: string) {
@@ -185,30 +186,35 @@ export function subscribeToAppointment(
 export async function updateAppointmentStatus(
   coupleId: string,
   appointmentId: string,
-  status: AppointmentStatus
+  status: AppointmentStatus,
+  updatedByUid?: string
 ): Promise<void> {
   await updateDoc(getAppointmentDocRef(coupleId, appointmentId), {
     status,
+    ...(updatedByUid ? { updatedByUid } : {}),
     updatedAt: Date.now(),
   });
 }
 
 export async function acceptAppointment(
   coupleId: string,
-  appointmentId: string
+  appointmentId: string,
+  updatedByUid?: string
 ): Promise<void> {
   await updateDoc(getAppointmentDocRef(coupleId, appointmentId), {
     status: 'accepted',
     proposedNewTime: null,
+    ...(updatedByUid ? { updatedByUid } : {}),
     updatedAt: Date.now(),
   });
 }
 
 export async function declineAppointment(
   coupleId: string,
-  appointmentId: string
+  appointmentId: string,
+  updatedByUid?: string
 ): Promise<void> {
-  await updateAppointmentStatus(coupleId, appointmentId, 'declined');
+  await updateAppointmentStatus(coupleId, appointmentId, 'declined', updatedByUid);
 }
 
 export async function rescheduleAppointment(
@@ -225,6 +231,7 @@ export async function rescheduleAppointment(
     proposedNewTime: input.newScheduledAt,
     assignedToUid: input.nextAssignedToUid,
     status: 'rescheduled',
+    ...(input.updatedByUid ? { updatedByUid: input.updatedByUid } : {}),
     updatedAt: Date.now(),
   });
 }

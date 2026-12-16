@@ -14,10 +14,15 @@
     "web": "npm run web --workspace=@luvspot/mobile",
     "typecheck": "npm run typecheck --workspace=@luvspot/shared && npm run typecheck --workspace=@luvspot/mobile && npm run typecheck --workspace=@luvspot/functions",
     "build:functions": "npm run build --workspace=@luvspot/functions",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "doctor": "npm run doctor --workspace=@luvspot/mobile"
   },
   "overrides": {
     "react": "19.3.0",
     "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }

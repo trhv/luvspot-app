@@ -224,7 +224,11 @@ export default function BookingDetailsScreen() {
     setActionError(null);
     setBusyAction('accept');
     try {
-      await acceptAppointment(coupleId, appointment.appointmentId);
+      await acceptAppointment(
+        coupleId,
+        appointment.appointmentId,
+        currentUid ?? undefined
+      );
       navigateBack();
     } catch (err) {
       setActionError(mapAppointmentError(err));
@@ -253,6 +257,7 @@ export default function BookingDetailsScreen() {
       await rescheduleAppointment(coupleId, appointment.appointmentId, {
         newScheduledAt: proposedTimestamp,
         nextAssignedToUid,
+        updatedByUid: currentUid ?? undefined,
       });
       setIsRescheduleMode(false);
       navigateBack();
@@ -268,7 +273,11 @@ export default function BookingDetailsScreen() {
     setActionError(null);
     setBusyAction('decline');
     try {
-      await declineAppointment(coupleId, appointment.appointmentId);
+      await declineAppointment(
+        coupleId,
+        appointment.appointmentId,
+        currentUid ?? undefined
+      );
       navigateBack();
     } catch (err) {
       setActionError(mapAppointmentError(err));

@@ -85,9 +85,17 @@ cd apps/mobile && npx expo start --tunnel
 ## Verification Commands
 
 ```bash
+# Unit & lifecycle tests across all workspaces
+npm test
+
 # TypeScript type-checking across workspaces
 npm run typecheck
+
+# Build Firebase Cloud Functions
+npm run build:functions
 
 # Expo project health check
 npm run doctor
 ```
+
+See [TESTING.md](./TESTING.md) for the full automated test overview and two-device live Firebase E2E checklist.

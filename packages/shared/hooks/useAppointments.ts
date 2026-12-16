@@ -39,8 +39,72 @@ export interface UseAppointmentResult {
   error: string | null;
 }
 
-function getAppointmentEndTime(appointment: Appointment): number {
+export interface CategorizedAppointments {
+  actionRequiredAppointments: Appointment[];
+  waitingForPartnerAppointments: Appointment[];
+  upcomingAcceptedAppointments: Appointment[];
+  nextAcceptedAppointment: Appointment | null;
+  completedAppointments: Appointment[];
+}
+
+export function getAppointmentEndTime(appointment: Appointment): number {
   return appointment.scheduledAt + appointment.durationMinutes * 60 * 1000;
+}
+
+export function categorizeAppointments(
+  appointments: Appointment[],
+  currentUid: string | null,
+  now = Date.now()
+): CategorizedAppointments {
+  const actionRequired: Appointment[] = [];
+  const waitingForPartner: Appointment[] = [];
+  const upcomingAccepted: Appointment[] = [];
+  const completed: Appointment[] = [];
+
+  for (const item of appointments) {
+    const endTime = getAppointmentEndTime(item);
+
+    if (item.status === 'completed') {
+      completed.push(item);
+      continue;
+    }
+
+    if (item.status === 'declined') {
+      continue;
+    }
+
+    if (item.status === 'accepted') {
+      if (endTime <= now) {
+        completed.push(item);
+      } else {
+        upcomingAccepted.push(item);
+      }
+      continue;
+    }
+
+    // status is 'pending' or 'rescheduled'
+    const needsMyAction =
+      Boolean(currentUid) && item.assignedToUid === currentUid;
+
+    if (needsMyAction) {
+      actionRequired.push(item);
+    } else {
+      waitingForPartner.push(item);
+    }
+  }
+
+  actionRequired.sort((a, b) => a.scheduledAt - b.scheduledAt);
+  waitingForPartner.sort((a, b) => a.scheduledAt - b.scheduledAt);
+  upcomingAccepted.sort((a, b) => a.scheduledAt - b.scheduledAt);
+  completed.sort((a, b) => b.scheduledAt - a.scheduledAt);
+
+  return {
+    actionRequiredAppointments: actionRequired,
+    waitingForPartnerAppointments: waitingForPartner,
+    upcomingAcceptedAppointments: upcomingAccepted,
+    nextAcceptedAppointment: upcomingAccepted[0] ?? null,
+    completedAppointments: completed,
+  };
 }
 
 export function useAppointments(): UseAppointmentsResult {
@@ -96,66 +160,21 @@ export function useAppointments(): UseAppointmentsResult {
     actionRequiredAppointments,
     waitingForPartnerAppointments,
     upcomingAcceptedAppointments,
+    nextAcceptedAppointment,
     completedAppointments,
-  } = useMemo(() => {
-    const actionRequired: Appointment[] = [];
-    const waitingForPartner: Appointment[] = [];
-    const upcomingAccepted: Appointment[] = [];
-    const completed: Appointment[] = [];
-
-    for (const item of appointments) {
-      const endTime = getAppointmentEndTime(item);
-
-      if (item.status === 'completed') {
-        completed.push(item);
-        continue;
-      }
-
-      if (item.status === 'declined') {
-        continue;
-      }
-
-      if (item.status === 'accepted') {
-        if (endTime <= now) {
-          completed.push(item);
-        } else {
-          upcomingAccepted.push(item);
-        }
-        continue;
-      }
-
-      // status is 'pending' or 'rescheduled'
-      const needsMyAction =
-        Boolean(currentUid) && item.assignedToUid === currentUid;
-
-      if (needsMyAction) {
-        actionRequired.push(item);
-      } else {
-        waitingForPartner.push(item);
-      }
-    }
-
-    actionRequired.sort((a, b) => a.scheduledAt - b.scheduledAt);
-    waitingForPartner.sort((a, b) => a.scheduledAt - b.scheduledAt);
-    upcomingAccepted.sort((a, b) => a.scheduledAt - b.scheduledAt);
-    completed.sort((a, b) => b.scheduledAt - a.scheduledAt);
-
-    return {
-      actionRequiredAppointments: actionRequired,
-      waitingForPartnerAppointments: waitingForPartner,
-      upcomingAcceptedAppointments: upcomingAccepted,
-      completedAppointments: completed,
-    };
-  }, [appointments, currentUid, now]);
+  } = useMemo(
+    () => categorizeAppointments(appointments, currentUid, now),
+    [appointments, currentUid, now]
+  );
 
   const accept = useCallback(
     async (appointmentId: string) => {
       if (!coupleId) {
         throw new Error('לא נמצא חדר זוגי פעיל.');
       }
-      await acceptAppointment(coupleId, appointmentId);
+      await acceptAppointment(coupleId, appointmentId, currentUid ?? undefined);
     },
-    [coupleId]
+    [coupleId, currentUid]
   );
 
   const decline = useCallback(
@@ -163,9 +182,9 @@ export function useAppointments(): UseAppointmentsResult {
       if (!coupleId) {
         throw new Error('לא נמצא חדר זוגי פעיל.');
       }
-      await declineAppointment(coupleId, appointmentId);
+      await declineAppointment(coupleId, appointmentId, currentUid ?? undefined);
     },
-    [coupleId]
+    [coupleId, currentUid]
   );
 
   const reschedule = useCallback(
@@ -180,9 +199,10 @@ export function useAppointments(): UseAppointmentsResult {
       await rescheduleAppointment(coupleId, appointmentId, {
         newScheduledAt,
         nextAssignedToUid,
+        updatedByUid: currentUid ?? undefined,
       });
     },
-    [coupleId]
+    [coupleId, currentUid]
   );
 
   return {
@@ -190,7 +210,7 @@ export function useAppointments(): UseAppointmentsResult {
     actionRequiredAppointments,
     waitingForPartnerAppointments,
     upcomingAcceptedAppointments,
-    nextAcceptedAppointment: upcomingAcceptedAppointments[0] ?? null,
+    nextAcceptedAppointment,
     completedAppointments,
     isLoading,
     error,

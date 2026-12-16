@@ -51,6 +51,7 @@ export interface Appointment {
   selection: AppointmentSelection;
   notes: string | null; // Max 200 chars
   proposedNewTime: number | null;
+  updatedByUid?: string;
   updatedAt: number;
   createdAt: number;
 }
